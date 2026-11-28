@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EmotionAI — Facial Emotion Recognition</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg:        #0a0b0e;
+    --bg2:       #111318;
+    --bg3:       #181b22;
+    --border:    #252830;
+    --accent:    #6c63ff;
+    --accent2:   #00d4aa;
+    --text:      #e8eaf0;
+    --text-muted:#8891a8;
+    --danger:    #ff4757;
+    --warn:      #ffa502;
+    --angry:     #ff4444;
+    --disgust:   #ff8c00;
+    --fear:      #9b59b6;
+    --happy:     #2ecc71;
+    --sad:       #3498db;
+    --surprise:  #f1c40f;
+    --neutral:   #bdc3c7;
+    --r: 8px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Space Grotesk', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── HEADER ─────────────────────────────────────────── */
+  header {
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky; top: 0; z-index: 100;
+    backdrop-filter: blur(8px);
+  }
+  .logo {
+    display: flex; align-items: center; gap: 10px;
+    font-weight: 700; font-size: 1.1rem; letter-spacing: -0.5px;
+  }
+  .logo-icon {
+    width: 32px; height: 32px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+  .status-badge {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 0.8rem; color: var(--text-muted);
+    background: var(--bg3); border: 1px solid var(--border);
+    padding: 5px 12px; border-radius: 20px;
+  }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+  .status-dot.ok { background: var(--accent2); }
+
+  /* ── LAYOUT ─────────────────────────────────────────── */
+  .container { max-width: 1280px; margin: 0 auto; padding: 24px; }
+
+  /* ── TABS ───────────────────────────────────────────── */
+  .tabs {
+    display: flex; gap: 4px;
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 4px; margin-bottom: 24px;
+  }
+  .tab-btn {
+    flex: 1; padding: 10px 16px; border: none; border-radius: 7px;
+    background: transparent; color: var(--text-muted);
+    font-family: inherit; font-size: 0.9rem; font-weight: 500;
+    cursor: pointer; transition: all .2s; display: flex; align-items: center;
+    justify-content: center; gap: 6px;
+  }
+  .tab-btn.active {
+    background: var(--accent); color: #fff;
+    box-shadow: 0 2px 12px rgba(108,99,255,.4);
+  }
+  .tab-btn:hover:not(.active) { background: var(--bg3); color: var(--text); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* ── CARDS ──────────────────────────────────────────── */
+  .card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: var(--r); overflow: hidden;
+  }
+  .card-header {
+    padding: 16px 20px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+    font-weight: 600; font-size: 0.95rem;
+  }
+
+  /* ── GRID ───────────────────────────────────────────── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 768px) {
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  }
+
+  /* ── UPLOAD ZONE ────────────────────────────────────── */
+  .upload-zone {
+    border: 2px dashed var(--border); border-radius: var(--r);
+    padding: 48px 24px; text-align: center;
+    cursor: pointer; transition: all .2s;
+    position: relative; overflow: hidden;
+  }
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(108,99,255,.05);
+  }
+  .upload-zone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer;
+  }
+  .upload-icon { font-size: 2.5rem; margin-bottom: 12px; }
+  .upload-title { font-weight: 600; font-size: 1rem; margin-bottom: 6px; }
+  .upload-sub { color: var(--text-muted); font-size: 0.85rem; }
+
+  /* ── BUTTONS ────────────────────────────────────────── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 10px 20px; border: none; border-radius: 7px;
+    font-family: inherit; font-size: 0.9rem; font-weight: 600;
+    cursor: pointer; transition: all .2s;
+  }
+  .btn-primary {
+    background: var(--accent); color: #fff;
+    box-shadow: 0 2px 12px rgba(108,99,255,.3);
+  }
+  .btn-primary:hover { background: #5a52d5; transform: translateY(-1px); }
+  .btn-success {
+    background: var(--accent2); color: #000;
+    box-shadow: 0 2px 12px rgba(0,212,170,.3);
+  }
+  .btn-danger  { background: var(--danger); color: #fff; }
+  .btn-outline {
+    background: transparent; color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; transform: none !important; }
+  .btn-sm { padding: 6px 14px; font-size: 0.82rem; }
+
+  /* ── CANVAS CONTAINER ───────────────────────────────── */
+  /* Contient l'image + le canvas landmark superposé */
+  .canvas-container {
+    background: #000; border-radius: var(--r);
+    min-height: 280px; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .canvas-container img {
+    max-width: 100%; max-height: 480px;
+    object-fit: contain;
+    display: block;
+  }
+  /* Canvas landmark — superposé exactement sur l'image */
+  #landmarkCanvas {
+    position: absolute;
+    top: 0; left: 0;
+    pointer-events: none; /* clics passent à travers */
+  }
+
+  /* Ancien wrapper conservé pour clearImage() */
+  .result-img-wrap {
+    background: #000; border-radius: var(--r); overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 280px; position: relative;
+  }
+  .result-img-wrap img { max-width: 100%; max-height: 480px; object-fit: contain; }
+
+  /* ── TOGGLES LANDMARKS ──────────────────────────────── */
+  .lm-toggles {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    margin-top: 10px; margin-bottom: 4px;
+  }
+  .lm-toggle {
+    display: flex; align-items: center; gap: 5px;
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 20px; padding: 4px 12px;
+    font-size: 0.78rem; cursor: pointer; user-select: none;
+    transition: all .2s;
+  }
+  .lm-toggle input[type=checkbox] { accent-color: var(--accent); }
+  .lm-toggle:hover { border-color: var(--accent); }
+
+  /* ── FACE CARDS ─────────────────────────────────────── */
+  .face-results { display: flex; flex-direction: column; gap: 12px; }
+  .face-card {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: var(--r); padding: 14px;
+    border-left: 3px solid var(--accent);
+    transition: border-color .2s;
+    cursor: pointer;
+  }
+  .face-card:hover { border-color: var(--accent2) !important; }
+  .face-card.selected { outline: 2px solid var(--accent2); }
+  .face-card-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .face-id { font-size: 0.8rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+  .face-emotion { font-size: 1.3rem; font-weight: 700; }
+  .face-emoji   { font-size: 1.6rem; }
+
+  /* ── LANDMARK INFO CHIPS ────────────────────────────── */
+  .lm-info-row {
+    display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;
+  }
+  .lm-chip {
+    display: flex; align-items: center; gap: 4px;
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 3px 9px;
+    font-size: 0.75rem; color: var(--text-muted);
+  }
+  .lm-chip-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+  }
+
+  /* ── CONFIDENCE BAR ─────────────────────────────────── */
+  .prob-bar-wrap { margin: 4px 0; }
+  .prob-label {
+    display: flex; justify-content: space-between;
+    font-size: 0.78rem; color: var(--text-muted); margin-bottom: 3px;
+  }
+  .prob-bar {
+    height: 5px; border-radius: 3px;
+    background: var(--bg); overflow: hidden;
+  }
+  .prob-fill {
+    height: 100%; border-radius: 3px;
+    transition: width .5s ease;
+  }
+
+  /* ── STAT BOXES ─────────────────────────────────────── */
+  .stat-box {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: var(--r); padding: 16px; text-align: center;
+  }
+  .stat-val { font-size: 2rem; font-weight: 700; color: var(--accent); }
+  .stat-lbl { font-size: 0.8rem; color: var(--text-muted); margin-top: 4px; }
+
+  /* ── LOADING SPINNER ────────────────────────────────── */
+  .loading-overlay {
+    display: none; position: absolute; inset: 0;
+    background: rgba(0,0,0,.7); backdrop-filter: blur(4px);
+    align-items: center; justify-content: center; flex-direction: column;
+    z-index: 50; border-radius: var(--r);
+  }
+  .loading-overlay.show { display: flex; }
+  .spinner {
+    width: 44px; height: 44px; border: 3px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { margin-top: 12px; color: var(--text-muted); font-size: 0.9rem; }
+
+  /* ── WEBCAM ─────────────────────────────────────────── */
+  #webcam-feed {
+    width: 100%; border-radius: var(--r); background: #000;
+    min-height: 360px; object-fit: contain;
+  }
+  .webcam-controls { display: flex; gap: 10px; margin-top: 12px; }
+
+  /* ── EMOTION TIMELINE BAR ───────────────────────────── */
+  .em-bar-row { margin: 8px 0; }
+  .em-bar-row-label {
+    display: flex; justify-content: space-between;
+    font-size: 0.83rem; margin-bottom: 4px;
+  }
+  .em-bar-bg {
+    height: 8px; border-radius: 4px;
+    background: var(--bg3); overflow: hidden;
+  }
+  .em-bar-fill { height: 100%; border-radius: 4px; transition: width .4s ease; }
+
+  /* ── ALERTS ─────────────────────────────────────────── */
+  .alert {
+    padding: 12px 16px; border-radius: var(--r); margin: 12px 0;
+    font-size: 0.9rem; display: flex; align-items: center; gap: 8px;
+  }
+  .alert-warn { background: rgba(255,165,2,.12); border: 1px solid rgba(255,165,2,.3); color: var(--warn); }
+  .alert-ok   { background: rgba(0,212,170,.10); border: 1px solid rgba(0,212,170,.3); color: var(--accent2); }
+  .alert-err  { background: rgba(255,71,87,.10);  border: 1px solid rgba(255,71,87,.3);  color: var(--danger); }
+
+  /* ── DASHBOARD ──────────────────────────────────────── */
+  .dash-emotion-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .dash-emotion-name { width: 80px; font-weight: 500; font-size: 0.9rem; }
+  .dash-bar-wrap { flex: 1; }
+  .dash-pct { width: 50px; text-align: right; font-size: 0.85rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+
+  /* ── VIDEO SAMPLES ──────────────────────────────────── */
+  .sample-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+  .sample-grid img { width: 100%; border-radius: 6px; border: 1px solid var(--border); }
+
+  /* ── MISC ───────────────────────────────────────────── */
+  .mono { font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; }
+  .muted { color: var(--text-muted); }
+  .mt-12 { margin-top: 12px; }
+  .mt-20 { margin-top: 20px; }
+  .hidden { display: none !important; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 12px;
+    font-size: 0.75rem; font-weight: 600;
+    background: var(--bg3); border: 1px solid var(--border);
+  }
+  hr { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+  p { line-height: 1.6; }
+  .flex-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .flex-between { display: flex; align-items: center; justify-content: space-between; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🧠</div>
+    <span>EmotionAI</span>
+    <span class="badge muted">v2.1</span>
+  </div>
+  <div class="status-badge">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Chargement...</span>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- TABS -->
+  <div class="tabs mt-12">
+    <button class="tab-btn active" onclick="switchTab('image')">🖼️ Image</button>
+    <button class="tab-btn" onclick="switchTab('video')">🎬 Vidéo</button>
+    <button class="tab-btn" onclick="switchTab('webcam')">📷 Webcam</button>
+      </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- TAB: IMAGE                                 -->
+  <!-- ══════════════════════════════════════════ -->
+  <div class="tab-panel active" id="tab-image">
+    <div class="grid-2">
+      <!-- Colonne gauche: upload + image + canvas landmarks -->
+      <div>
+        <div class="upload-zone" id="imgUploadZone">
+          <input type="file" id="imgFile" accept="image/*">
+          <div class="upload-icon">🖼️</div>
+          <div class="upload-title">Glissez une image ou cliquez</div>
+          <div class="upload-sub">JPG, PNG, BMP — Max 50 MB</div>
+        </div>
+
+        <!-- Zone image + canvas superposé -->
+        <div class="mt-12" style="position:relative;">
+          <div class="canvas-container" id="imgCanvasWrap">
+            <span class="muted" style="font-size:.85rem;" id="imgPlaceholderText">L'image annotée apparaîtra ici</span>
+            <img id="imgResultImg" style="display:none; max-width:100%; max-height:480px; object-fit:contain;" alt="Résultat">
+            <canvas id="landmarkCanvas" style="display:none;"></canvas>
+            <div class="loading-overlay" id="imgLoading">
+              <div class="spinner"></div>
+              <div class="loading-text">Analyse en cours...</div>
+            </div>
+          </div>
+        </div>
+
+
+
+        <div class="flex-row mt-12">
+          <button class="btn btn-primary" onclick="analyzeImage()" id="btnAnalyzeImg" disabled>
+            ⚡ Analyser
+          </button>
+          <button class="btn btn-outline btn-sm" onclick="clearImage()">✕ Effacer</button>
+          <span class="muted mono" id="imgProcTime" style="font-size:.8rem;"></span>
+        </div>
+      </div>
+
+      <!-- Colonne droite: résultats -->
+      <div>
+        <div class="card" style="height:100%;">
+          <div class="card-header">📋 Résultats détection</div>
+          <div style="padding:16px;" id="imgResultsPanel">
+            <p class="muted" style="font-size:.88rem;">Les résultats s'afficheront après analyse.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- TAB: VIDEO                                 -->
+  <!-- ══════════════════════════════════════════ -->
+  <div class="tab-panel" id="tab-video">
+    <div class="grid-2">
+      <!-- LEFT: upload + live stream preview -->
+      <div>
+        <div class="upload-zone" id="vidUploadZone">
+          <input type="file" id="vidFile" accept="video/*">
+          <div class="upload-icon">🎬</div>
+          <div class="upload-title">Glissez une vidéo ou cliquez</div>
+          <div class="upload-sub">MP4, AVI, MOV, MKV — Max 200 MB</div>
+        </div>
+
+        <div class="flex-row mt-12">
+          <button class="btn btn-primary" onclick="analyzeVideo()" id="btnAnalyzeVid" disabled>
+            ⚡ Analyser la vidéo
+          </button>
+          <button class="btn btn-outline btn-sm" onclick="clearVideo()">✕ Effacer</button>
+        </div>
+
+        <div id="vidAlert" class="hidden"></div>
+
+        <!-- Live MJPEG stream display -->
+        <div class="card mt-20 hidden" id="vidStreamCard">
+          <div class="card-header">🎬 Lecture analysée en temps réel</div>
+          <div style="background:#000;text-align:center;padding:4px 0;position:relative;">
+            <img id="vid-stream" src="" alt="Video stream"
+                 style="max-width:100%;display:none;margin:0 auto;">
+            <div id="vid-stream-placeholder"
+                 style="min-height:240px;display:flex;align-items:center;justify-content:center;color:#555;">
+              Chargement du flux…
+            </div>
+          </div>
+          <div style="padding:10px 14px;display:flex;gap:20px;font-size:0.85rem;
+                      border-top:1px solid var(--border);background:var(--bg3);">
+            <span>🎞️ Frame: <strong id="vid-frame-count">0</strong></span>
+            <span>👥 Visages: <strong id="vid-face-count">0</strong></span>
+            <span id="vid-progress-text" style="color:var(--accent2);margin-left:auto;">En cours…</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: loading overlay + results -->
+      <div>
+        <div class="card" style="position:relative;">
+          <div class="loading-overlay" id="vidLoading">
+            <div class="spinner"></div>
+            <div class="loading-text" id="vidLoadingText">Upload en cours…</div>
+          </div>
+          <div class="card-header">📊 Résultats vidéo</div>
+          <div style="padding:16px;" id="vidResultsPanel">
+            <p class="muted" style="font-size:.88rem;">Analyse frame par frame avec suivi des émotions.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sample frames (shown after analysis) -->
+    <div class="card mt-20 hidden" id="vidSamples">
+      <div class="card-header">🎞️ Frames annotés</div>
+      <div style="padding:14px;" id="vidSamplesGrid"></div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- TAB: WEBCAM                                -->
+  <!-- ══════════════════════════════════════════ -->
+  <div class="tab-panel" id="tab-webcam">
+    <div class="grid-2">
+      <div>
+        <div class="card">
+          <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;">
+            <span>📷 Flux webcam live</span>
+            <button class="btn btn-outline btn-sm" onclick="clearWebcam()" id="btnWebcamClear">✕ Effacer</button>
+          </div>
+          <div style="padding:12px;">
+            <img id="webcam-feed" src="" alt="Feed webcam" class="hidden">
+            <div id="webcam-placeholder" style="min-height:360px;display:flex;align-items:center;justify-content:center;background:#000;border-radius:6px;">
+              <span class="muted">Webcam inactive</span>
+            </div>
+            <div class="webcam-controls" id="webcam-controls">
+              <button class="btn btn-success" onclick="startWebcam()" id="btnWebcamStart">▶ Démarrer</button>
+              <button class="btn btn-danger" onclick="stopWebcam()" id="btnWebcamStop" disabled>⏹ Arrêter</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-header">📊 Stats temps réel</div>
+          <div style="padding:14px;" id="webcamStats">
+            <p class="muted" style="font-size:.88rem;">Démarrez la webcam pour voir les statistiques en temps réel.</p>
+          </div>
+        </div>
+
+        <div class="card mt-20">
+          <div class="card-header">👥 Visages détectés</div>
+          <div style="padding:14px;" id="webcamFaces">
+            <p class="muted" style="font-size:.88rem;">—</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- TAB: DASHBOARD                             -->
+  <!-- ══════════════════════════════════════════ -->
+
+</div><!-- /container -->
+
+<script>
+/* ════════════════════════════════════════════════════
+   CONSTANTES GLOBALES
+   ════════════════════════════════════════════════ */
+const EMOTION_COLORS = {
+  Angry:'#FF4444', Disgust:'#FF8C00', Fear:'#9B59B6',
+  Happy:'#2ECC71', Sad:'#3498DB', Surprise:'#F1C40F',
+  Neutral:'#BDC3C7', Uncertain:'#95A5A6'
+};
+const EMOTION_EMOJIS = {
+  Angry:'😠', Disgust:'🤢', Fear:'😨', Happy:'😊',
+  Sad:'😢', Surprise:'😲', Neutral:'😐', Uncertain:'❓'
+};
+
+// Couleurs des landmarks par zone
+const LM_COLORS = {
+  bbox:    '#6c63ff',
+  contour: 'rgba(108,99,255,0.5)',
+  eyebrow: '#00d4aa',
+  eye:     '#f1c40f',
+  pupil:   '#ffffff',
+  nose:    '#ff8c00',
+  mouth:   '#ff4757',
+  point:   '#ffffff',
+};
+
+let systemReady   = false;
+let webcamInterval = null;
+// Stocke les données landmark de la dernière analyse image
+let _lastResults   = [];
+let _lastImgNaturalW = 0;
+let _lastImgNaturalH = 0;
+
+/* ════════════════════════════════════════════════════
+   TABS
+   ════════════════════════════════════════════════ */
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  const idx = ['image','video','webcam','dashboard'].indexOf(name);
+  document.querySelectorAll('.tab-btn')[idx]?.classList.add('active');
+}
+
+/* ════════════════════════════════════════════════════
+   STATUS
+   ════════════════════════════════════════════════ */
+async function checkStatus() {
+  try {
+    const r = await fetch('/status');
+    const d = await r.json();
+    systemReady = d.ready;
+    const dot  = document.getElementById('statusDot');
+    const txt  = document.getElementById('statusText');
+    if (d.ready) {
+      dot.className = 'status-dot ok';
+      txt.textContent = 'Système prêt';
+    } else {
+      dot.className = 'status-dot';
+      txt.textContent = 'Modèle en chargement...';
+    }
+  } catch(e) {
+    document.getElementById('statusText').textContent = 'Hors ligne';
+  }
+}
+
+/* ════════════════════════════════════════════════════
+   IMAGE — UPLOAD
+   ════════════════════════════════════════════════ */
+const imgFile = document.getElementById('imgFile');
+
+imgFile.addEventListener('change', () => {
+  if (imgFile.files[0]) {
+    document.getElementById('btnAnalyzeImg').disabled = false;
+    // Aperçu local avant analyse
+    const url = URL.createObjectURL(imgFile.files[0]);
+    const img  = document.getElementById('imgResultImg');
+    const canvas = document.getElementById('landmarkCanvas');
+    img.onload = () => URL.revokeObjectURL(url);
+    img.src = url;
+    img.style.display = 'block';
+    canvas.style.display = 'none';
+    document.getElementById('imgPlaceholderText').style.display = 'none';
+    _lastResults = [];
+  }
+});
+
+['dragover','dragleave','drop'].forEach(ev => {
+  document.getElementById('imgUploadZone').addEventListener(ev, e => {
+    e.preventDefault();
+    if (ev === 'dragover') e.currentTarget.classList.add('drag-over');
+    else e.currentTarget.classList.remove('drag-over');
+    if (ev === 'drop' && e.dataTransfer.files[0]) {
+      imgFile.files = e.dataTransfer.files;
+      imgFile.dispatchEvent(new Event('change'));
+    }
+  });
+});
+
+/* ════════════════════════════════════════════════════
+   IMAGE — ANALYSE
+   ════════════════════════════════════════════════ */
+async function analyzeImage() {
+  if (!imgFile.files[0]) return;
+  document.getElementById('imgLoading').classList.add('show');
+  document.getElementById('btnAnalyzeImg').disabled = true;
+  document.getElementById('imgProcTime').textContent = '';
+
+  const fd = new FormData();
+  fd.append('file', imgFile.files[0]);
+
+  try {
+    const r = await fetch('/analyze/image', { method:'POST', body:fd });
+    const d = await r.json();
+
+    if (d.success) {
+      // Afficher l'image annotée retournée par le backend (avec bbox OpenCV)
+      const imgEl  = document.getElementById('imgResultImg');
+      const canvas = document.getElementById('landmarkCanvas');
+
+      imgEl.onload = () => {
+        // Une fois l'image chargée, dessiner les landmarks par-dessus
+        _lastImgNaturalW = imgEl.naturalWidth;
+        _lastImgNaturalH = imgEl.naturalHeight;
+        _lastResults     = d.results || [];
+        positionCanvas();
+        redrawLandmarks();
+      };
+      imgEl.src = `data:image/jpeg;base64,${d.result_image}`;
+      imgEl.style.display = 'block';
+      canvas.style.display = 'block';
+      document.getElementById('imgPlaceholderText').style.display = 'none';
+      document.getElementById('imgProcTime').textContent = `⏱ ${d.processing_ms}ms`;
+
+      renderFaceResults(d.results, 'imgResultsPanel');
+    } else {
+      showAlert('imgResultsPanel', d.error || 'Erreur inconnue', 'err');
+    }
+  } catch(e) {
+    showAlert('imgResultsPanel', `Erreur réseau: ${e.message}`, 'err');
+  } finally {
+    document.getElementById('imgLoading')?.classList.remove('show');
+    document.getElementById('btnAnalyzeImg').disabled = false;
+  }
+}
+
+/* ════════════════════════════════════════════════════
+   CANVAS — POSITIONNEMENT ET DESSIN DES LANDMARKS
+   ════════════════════════════════════════════════ */
+
+/**
+ * Positionne le canvas exactement sur l'image rendue.
+ * L'image utilise object-fit:contain dans un conteneur,
+ * donc la taille affichée ≠ taille naturelle.
+ */
+function positionCanvas() {
+  const imgEl  = document.getElementById('imgResultImg');
+  const canvas = document.getElementById('landmarkCanvas');
+  const wrap   = document.getElementById('imgCanvasWrap');
+
+  // Dimensions de l'image telle qu'elle est rendue dans la page
+  const rect   = imgEl.getBoundingClientRect();
+  const wRect  = wrap.getBoundingClientRect();
+
+  canvas.width  = Math.round(rect.width);
+  canvas.height = Math.round(rect.height);
+
+  // Offset de l'image par rapport au container
+  canvas.style.left = (rect.left - wRect.left) + 'px';
+  canvas.style.top  = (rect.top  - wRect.top)  + 'px';
+  canvas.style.width  = rect.width  + 'px';
+  canvas.style.height = rect.height + 'px';
+}
+
+/**
+ * Canvas overlay — désactivé.
+ * Les points landmarks et le label sont déjà dessinés directement
+ * sur l'image par le backend (OpenCV / MediaPipe).
+ */
+function redrawLandmarks() {
+  positionCanvas();
+  const canvas = document.getElementById('landmarkCanvas');
+  const ctx    = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+
+/* ────────────────────────────────────────────────────
+   CALCUL DES LANDMARKS GÉOMÉTRIQUES
+   Entrée : x, y, w, h en coordonnées canvas (déjà scalés)
+   Sortie : objet avec toutes les positions des zones faciales
+──────────────────────────────────────────────────── */
+function computeLandmarks(x, y, w, h) {
+  // Ratios anatomiques corriges v2.1
+
+    // ── 4. Yeux ───────────────────────────────────────────────────────────
+    if (showEyes) {
+      ctx.save();
+      ctx.strokeStyle = LM_COLORS.eye;
+      ctx.lineWidth   = 1.5;
+      // Oeil gauche
+      ctx.beginPath();
+      ctx.ellipse(lm.leye.cx, lm.leye.cy, lm.leye.rx, lm.leye.ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Pupille gauche
+      ctx.fillStyle = LM_COLORS.pupil;
+      ctx.beginPath();
+      ctx.arc(lm.leye.cx, lm.leye.cy, lm.leye.pupilR, 0, Math.PI * 2);
+      ctx.fill();
+      // Oeil droit
+      ctx.strokeStyle = LM_COLORS.eye;
+      ctx.beginPath();
+      ctx.ellipse(lm.reye.cx, lm.reye.cy, lm.reye.rx, lm.reye.ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Pupille droite
+      ctx.fillStyle = LM_COLORS.pupil;
+      ctx.beginPath();
+      ctx.arc(lm.reye.cx, lm.reye.cy, lm.reye.pupilR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (showPoints) {
+        drawPoint(ctx, lm.leye.cx, lm.leye.cy, LM_COLORS.eye, 2.5, '');
+        drawPoint(ctx, lm.reye.cx, lm.reye.cy, LM_COLORS.eye, 2.5, '');
+      }
+    }
+
+    // ── 5. Nez ────────────────────────────────────────────────────────────
+    if (showNose) {
+      ctx.save();
+      ctx.strokeStyle = LM_COLORS.nose;
+      ctx.lineWidth   = 1.5;
+      ctx.lineCap     = 'round';
+      ctx.lineJoin    = 'round';
+      // Arête du nez
+      ctx.beginPath();
+      ctx.moveTo(lm.nose.bridge.x, lm.nose.bridge.y);
+      ctx.lineTo(lm.nose.tip.x, lm.nose.tip.y);
+      ctx.stroke();
+      // Narines
+      ctx.beginPath();
+      ctx.arc(lm.nose.lnos.x, lm.nose.lnos.y, lm.nose.nos_r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(lm.nose.rnos.x, lm.nose.rnos.y, lm.nose.nos_r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      if (showPoints) {
+        drawPoint(ctx, lm.nose.tip.x, lm.nose.tip.y, LM_COLORS.nose, 3, '');
+        drawPoint(ctx, lm.nose.lnos.x, lm.nose.lnos.y, LM_COLORS.nose, 2, '');
+        drawPoint(ctx, lm.nose.rnos.x, lm.nose.rnos.y, LM_COLORS.nose, 2, '');
+      }
+    }
+
+    // ── 6. Bouche ─────────────────────────────────────────────────────────
+    if (showMouth) {
+      ctx.save();
+      ctx.strokeStyle = LM_COLORS.mouth;
+      ctx.lineWidth   = 2;
+      ctx.lineCap     = 'round';
+      ctx.lineJoin    = 'round';
+      // Lèvre supérieure
+      ctx.beginPath();
+      ctx.moveTo(lm.mouth.lc.x, lm.mouth.lc.y);
+      ctx.quadraticCurveTo(lm.mouth.top_l.x, lm.mouth.top_l.y, lm.mouth.top_c.x, lm.mouth.top_c.y);
+      ctx.quadraticCurveTo(lm.mouth.top_r.x, lm.mouth.top_r.y, lm.mouth.rc.x, lm.mouth.rc.y);
+      ctx.stroke();
+      // Lèvre inférieure
+      ctx.beginPath();
+      ctx.moveTo(lm.mouth.lc.x, lm.mouth.lc.y);
+      ctx.quadraticCurveTo(lm.mouth.bot_c.x, lm.mouth.bot_c.y, lm.mouth.rc.x, lm.mouth.rc.y);
+      ctx.stroke();
+      ctx.restore();
+
+      if (showPoints) {
+        drawPoint(ctx, lm.mouth.lc.x,    lm.mouth.lc.y,    LM_COLORS.mouth, 3, '');
+        drawPoint(ctx, lm.mouth.rc.x,    lm.mouth.rc.y,    LM_COLORS.mouth, 3, '');
+        drawPoint(ctx, lm.mouth.top_c.x, lm.mouth.top_c.y, LM_COLORS.mouth, 2.5, '');
+        drawPoint(ctx, lm.mouth.bot_c.x, lm.mouth.bot_c.y, LM_COLORS.mouth, 2.5, '');
+      }
+    }
+
+    // ── 7. Label émotion + confiance ─────────────────────────────────────
+    if (showLabel) {
+      const label  = `${face.emotion}  ${face.confidence}%`;
+      const emoji  = EMOTION_EMOJIS[face.emotion] || '';
+      const fs     = Math.max(11, Math.min(16, w * 0.12));
+      ctx.save();
+      ctx.font         = `bold ${fs}px 'Space Grotesk', sans-serif`;
+      ctx.textBaseline = 'bottom';
+      const tw = ctx.measureText(label).width + 10;
+      const lx = x;
+      const ly = y - 4;
+      // Fond du label
+      ctx.fillStyle   = col + 'cc';
+      ctx.beginPath();
+      ctx.roundRect(lx, ly - fs - 8, tw + 24, fs + 10, 5);
+      ctx.fill();
+      // Texte
+      ctx.fillStyle = '#fff';
+      ctx.fillText(emoji + ' ' + label, lx + 8, ly);
+      ctx.restore();
+    }
+  
+}
+
+/* ────────────────────────────────────────────────────
+   CALCUL DES LANDMARKS GÉOMÉTRIQUES
+   Entrée : x, y, w, h en coordonnées canvas (déjà scalés)
+   Sortie : objet avec toutes les positions des zones faciales
+──────────────────────────────────────────────────── */
+function computeLandmarks(x, y, w, h) {
+  // Ratios anatomiques corriges v2.1
+  // Bases sur les 68 landmarks dlib / OpenFace standards
+  // Zone front exclue de la bbox Haar (la bbox commence ~au front haut)
+  // => yeux a ~38% de h, pas 40%
+  const ex = w * 0.12;  // demi-largeur oeil
+  const ey = h * 0.065; // demi-hauteur oeil
+  const pr = w * 0.032; // rayon pupille
+
+  return {
+    // Sourcil gauche
+    lbrow: {
+      x1: x + w*0.17, y1: y + h*0.295,
+      cx: x + w*0.295, cy: y + h*0.265,
+      x2: x + w*0.42,  y2: y + h*0.28
+    },
+    // Sourcil droit
+    rbrow: {
+      x1: x + w*0.58,  y1: y + h*0.28,
+      cx: x + w*0.705, cy: y + h*0.265,
+      x2: x + w*0.83,  y2: y + h*0.295
+    },
+    // Oeil gauche (centre a 30% x, 38% y)
+    leye: {
+      cx: x + w*0.30, cy: y + h*0.38,
+      rx: ex, ry: ey,
+      pupilR: pr
+    },
+    // Oeil droit (centre a 70% x, 38% y)
+    reye: {
+      cx: x + w*0.70, cy: y + h*0.38,
+      rx: ex, ry: ey,
+      pupilR: pr
+    },
+    // Nez (pointe a 60% y - plus bas que l'ancien 62%)
+    nose: {
+      bridge: { x: x + w*0.50, y: y + h*0.43 },
+      tip:    { x: x + w*0.50, y: y + h*0.615 },
+      lnos:   { x: x + w*0.415, y: y + h*0.625 },
+      rnos:   { x: x + w*0.585, y: y + h*0.625 },
+      nos_r:  w*0.038
+    },
+    // Bouche (coins a 74% y, ouverture a 82% y)
+    mouth: {
+      lc:    { x: x + w*0.26, y: y + h*0.74 },
+      rc:    { x: x + w*0.74, y: y + h*0.74 },
+      top_l: { x: x + w*0.385, y: y + h*0.715 },
+      top_c: { x: x + w*0.50,  y: y + h*0.705 },
+      top_r: { x: x + w*0.615, y: y + h*0.715 },
+      bot_c: { x: x + w*0.50,  y: y + h*0.805 },
+    }
+  };
+}
+
+/* ────────────────────────────────────────────────────
+   HELPERS CANVAS
+──────────────────────────────────────────────────── */
+
+/** Dessine des coins de boîte stylisés (pas de rectangle plein) */
+function drawCornerBox(ctx, x, y, w, h, clen) {
+  ctx.beginPath();
+  // Coin haut-gauche
+  ctx.moveTo(x, y + clen); ctx.lineTo(x, y); ctx.lineTo(x + clen, y);
+  // Coin haut-droit
+  ctx.moveTo(x+w-clen, y); ctx.lineTo(x+w, y); ctx.lineTo(x+w, y+clen);
+  // Coin bas-droit
+  ctx.moveTo(x+w, y+h-clen); ctx.lineTo(x+w, y+h); ctx.lineTo(x+w-clen, y+h);
+  // Coin bas-gauche
+  ctx.moveTo(x+clen, y+h); ctx.lineTo(x, y+h); ctx.lineTo(x, y+h-clen);
+  ctx.stroke();
+}
+
+/** Dessine un point coloré avec label optionnel */
+function drawPoint(ctx, px, py, color, r, label) {
+  ctx.save();
+  ctx.fillStyle   = color;
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth   = 0.5;
+  ctx.beginPath();
+  ctx.arc(px, py, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  if (label) {
+    ctx.fillStyle    = color;
+    ctx.font         = '9px monospace';
+    ctx.textBaseline = 'top';
+    ctx.fillText(label, px + r + 2, py - 4);
+  }
+  ctx.restore();
+}
+
+/* ────────────────────────────────────────────────────
+   Recalcul si la fenêtre est redimensionnée
+──────────────────────────────────────────────────── */
+window.addEventListener('resize', () => {
+  if (_lastResults.length) redrawLandmarks();
+});
+
+/* ════════════════════════════════════════════════════
+   AFFICHAGE DES RÉSULTATS FACES
+   ════════════════════════════════════════════════ */
+function renderFaceResults(results, containerId) {
+  const panel = document.getElementById(containerId);
+  if (!results || !results.length) {
+    panel.innerHTML = '<div class="alert alert-warn">⚠️ Aucun visage détecté dans l\'image.</div>';
+    return;
+  }
+
+  let html = `<div style="margin-bottom:10px;" class="flex-between">
+    <span style="font-weight:600;">${results.length} visage${results.length>1?'s':''} détecté${results.length>1?'s':''}</span>
+    <span class="muted" style="font-size:.78rem;">Cliquez une carte → highlight</span>
+  </div>`;
+
+  html += '<div class="face-results">';
+  for (const r of results) {
+    const col = EMOTION_COLORS[r.emotion] || '#999';
+    const em  = EMOTION_EMOJIS[r.emotion] || '❓';
+
+    html += `
+      <div class="face-card" style="border-left-color:${col};" onclick="highlightFace(${r.face_id})">
+        <div class="face-card-header">
+          <div>
+            <div class="face-id">FACE #${r.face_id}</div>
+            <div class="face-emotion" style="color:${col};">${r.emotion}</div>
+          </div>
+          <div class="face-emoji">${em}</div>
+        </div>
+        <div style="margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;font-size:.82rem;margin-bottom:4px;">
+            <span class="muted">Confiance</span>
+            <span style="font-weight:600;color:${col};">${r.confidence}%</span>
+          </div>
+          <div class="prob-bar">
+            <div class="prob-fill" style="width:${r.confidence}%;background:${col};"></div>
+          </div>
+        </div>
+        ${r.all_probs ? renderProbBars(r.all_probs) : ''}
+      </div>`;
+  }
+  html += '</div>';
+  panel.innerHTML = html;
+}
+
+/** Met en évidence les landmarks du visage sélectionné */
+function highlightFace(faceId) {
+  // Toggle selection dans le panel résultats
+  document.querySelectorAll('.face-card').forEach((c, i) => {
+    const isSelected = _lastResults[i]?.face_id === faceId;
+    c.classList.toggle('selected', isSelected);
+  });
+  // Redessiner avec highlight
+  redrawLandmarksHighlight(faceId);
+}
+
+function redrawLandmarksHighlight(highlightId) {
+  const canvas = document.getElementById('landmarkCanvas');
+  const ctx    = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const scaleX = canvas.width  / _lastImgNaturalW;
+  const scaleY = canvas.height / _lastImgNaturalH;
+
+  const showBbox    = document.getElementById('lmBbox')?.checked    ?? true;
+  const showEyebrow = document.getElementById('lmEyebrow')?.checked  ?? true;
+  const showEyes    = document.getElementById('lmEyes')?.checked     ?? true;
+  const showNose    = document.getElementById('lmNose')?.checked     ?? true;
+  const showMouth   = document.getElementById('lmMouth')?.checked    ?? true;
+  const showContour = document.getElementById('lmContour')?.checked  ?? true;
+  const showPoints  = document.getElementById('lmPoints')?.checked   ?? true;
+  const showLabel   = document.getElementById('lmLabel')?.checked    ?? true;
+
+  for (const face of _lastResults) {
+    const col    = EMOTION_COLORS[face.emotion] || '#6c63ff';
+    const bbox   = face.bbox;
+    if (!bbox) continue;
+    const isHL   = face.face_id === highlightId;
+    const alpha  = isHL ? 1.0 : 0.35;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    const x = bbox.x * scaleX;
+    const y = bbox.y * scaleY;
+    const w = bbox.w * scaleX;
+    const h = bbox.h * scaleY;
+    const lm = computeLandmarks(x, y, w, h);
+    const lw = isHL ? 2.5 : 1.5;
+
+    if (showContour) {
+      ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.globalAlpha = isHL ? 0.6 : 0.2;
+      ctx.beginPath();
+      ctx.ellipse(x+w/2, y+h/2, w/2-2, h/2-2, 0, 0, Math.PI*2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = alpha;
+    if (showBbox) { ctx.strokeStyle = col; ctx.lineWidth = isHL ? 3 : 1.5; drawCornerBox(ctx, x, y, w, h, Math.min(w,h)*0.18); }
+    if (showEyebrow) {
+      ctx.strokeStyle = LM_COLORS.eyebrow; ctx.lineWidth = lw; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(lm.lbrow.x1,lm.lbrow.y1); ctx.quadraticCurveTo(lm.lbrow.cx,lm.lbrow.cy,lm.lbrow.x2,lm.lbrow.y2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(lm.rbrow.x1,lm.rbrow.y1); ctx.quadraticCurveTo(lm.rbrow.cx,lm.rbrow.cy,lm.rbrow.x2,lm.rbrow.y2); ctx.stroke();
+    }
+    if (showEyes) {
+      ctx.strokeStyle = LM_COLORS.eye; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.ellipse(lm.leye.cx,lm.leye.cy,lm.leye.rx,lm.leye.ry,0,0,Math.PI*2); ctx.stroke();
+      ctx.fillStyle = LM_COLORS.pupil; ctx.beginPath(); ctx.arc(lm.leye.cx,lm.leye.cy,lm.leye.pupilR,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = LM_COLORS.eye;
+      ctx.beginPath(); ctx.ellipse(lm.reye.cx,lm.reye.cy,lm.reye.rx,lm.reye.ry,0,0,Math.PI*2); ctx.stroke();
+      ctx.fillStyle = LM_COLORS.pupil; ctx.beginPath(); ctx.arc(lm.reye.cx,lm.reye.cy,lm.reye.pupilR,0,Math.PI*2); ctx.fill();
+    }
+    if (showNose) {
+      ctx.strokeStyle = LM_COLORS.nose; ctx.lineWidth = lw; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(lm.nose.bridge.x,lm.nose.bridge.y); ctx.lineTo(lm.nose.tip.x,lm.nose.tip.y); ctx.stroke();
+      ctx.beginPath(); ctx.arc(lm.nose.lnos.x,lm.nose.lnos.y,lm.nose.nos_r,0,Math.PI*2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(lm.nose.rnos.x,lm.nose.rnos.y,lm.nose.nos_r,0,Math.PI*2); ctx.stroke();
+    }
+    if (showMouth) {
+      ctx.strokeStyle = LM_COLORS.mouth; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(lm.mouth.lc.x,lm.mouth.lc.y);
+      ctx.quadraticCurveTo(lm.mouth.top_l.x,lm.mouth.top_l.y,lm.mouth.top_c.x,lm.mouth.top_c.y);
+      ctx.quadraticCurveTo(lm.mouth.top_r.x,lm.mouth.top_r.y,lm.mouth.rc.x,lm.mouth.rc.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(lm.mouth.lc.x,lm.mouth.lc.y);
+      ctx.quadraticCurveTo(lm.mouth.bot_c.x,lm.mouth.bot_c.y,lm.mouth.rc.x,lm.mouth.rc.y);
+      ctx.stroke();
+    }
+    if (showPoints && isHL) {
+      [
+        [lm.leye.cx,lm.leye.cy,LM_COLORS.eye],
+        [lm.reye.cx,lm.reye.cy,LM_COLORS.eye],
+        [lm.nose.tip.x,lm.nose.tip.y,LM_COLORS.nose],
+        [lm.nose.lnos.x,lm.nose.lnos.y,LM_COLORS.nose],
+        [lm.nose.rnos.x,lm.nose.rnos.y,LM_COLORS.nose],
+        [lm.mouth.lc.x,lm.mouth.lc.y,LM_COLORS.mouth],
+        [lm.mouth.rc.x,lm.mouth.rc.y,LM_COLORS.mouth],
+        [lm.mouth.top_c.x,lm.mouth.top_c.y,LM_COLORS.mouth],
+        [lm.mouth.bot_c.x,lm.mouth.bot_c.y,LM_COLORS.mouth],
+        [lm.lbrow.x1,lm.lbrow.y1,LM_COLORS.eyebrow],
+        [lm.lbrow.x2,lm.lbrow.y2,LM_COLORS.eyebrow],
+        [lm.rbrow.x1,lm.rbrow.y1,LM_COLORS.eyebrow],
+        [lm.rbrow.x2,lm.rbrow.y2,LM_COLORS.eyebrow],
+      ].forEach(([px,py,c]) => drawPoint(ctx, px, py, c, isHL ? 3.5 : 2, ''));
+    }
+    if (showLabel) {
+      const label = `${face.emotion}  ${face.confidence}%`;
+      const emoji = EMOTION_EMOJIS[face.emotion] || '';
+      const fs    = Math.max(11, Math.min(16, w*0.12));
+      ctx.font         = `bold ${fs}px 'Space Grotesk', sans-serif`;
+      ctx.textBaseline = 'bottom';
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = col + (isHL ? 'ee' : '88');
+      ctx.beginPath();
+      ctx.roundRect(x, y - fs - 12, tw + 32, fs + 10, 5);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(emoji + ' ' + label, x + 8, y - 4);
+    }
+    ctx.restore();
+  }
+}
+
+/* ════════════════════════════════════════════════════
+   CLEAR IMAGE
+   ════════════════════════════════════════════════ */
+function clearImage() {
+  imgFile.value = '';
+  const imgEl  = document.getElementById('imgResultImg');
+  const canvas = document.getElementById('landmarkCanvas');
+  imgEl.src = ''; imgEl.style.display = 'none';
+  canvas.style.display = 'none';
+  document.getElementById('imgPlaceholderText').style.display = '';
+  document.getElementById('imgResultsPanel').innerHTML =
+    '<p class="muted" style="font-size:.88rem;">Les résultats s\'afficheront après analyse.</p>';
+  document.getElementById('btnAnalyzeImg').disabled = true;
+  document.getElementById('imgProcTime').textContent = '';
+  _lastResults = [];
+}
+
+/* ════════════════════════════════════════════════════
+   PROB BARS
+   ════════════════════════════════════════════════ */
+function renderProbBars(probs) {
+  const sorted = Object.entries(probs).sort((a,b) => b[1]-a[1]);
+  let h = '<hr><div style="font-size:.78rem;color:var(--text-muted);margin-bottom:6px;">Distribution complète</div>';
+  for (const [em, pct] of sorted) {
+    const col = EMOTION_COLORS[em] || '#999';
+    h += `<div class="prob-bar-wrap">
+      <div class="prob-label"><span>${em}</span><span>${pct}%</span></div>
+      <div class="prob-bar"><div class="prob-fill" style="width:${pct}%;background:${col};"></div></div>
+    </div>`;
+  }
+  return h;
+}
+
+/* ════════════════════════════════════════════════════
+   VIDÉO
+   ════════════════════════════════════════════════ */
+const vidFile = document.getElementById('vidFile');
+vidFile.addEventListener('change', () => {
+  if (vidFile.files[0]) document.getElementById('btnAnalyzeVid').disabled = false;
+});
+
+['dragover','dragleave','drop'].forEach(ev => {
+  document.getElementById('vidUploadZone').addEventListener(ev, e => {
+    e.preventDefault();
+    if (ev === 'dragover') e.currentTarget.classList.add('drag-over');
+    else e.currentTarget.classList.remove('drag-over');
+    if (ev === 'drop' && e.dataTransfer.files[0]) {
+      vidFile.files = e.dataTransfer.files;
+      vidFile.dispatchEvent(new Event('change'));
+    }
+  });
+});
+
+/* ════════════════════════════════════════════════════
+   VIDEO — two-step upload → stream architecture
+   ════════════════════════════════════════════════ */
+let _vidSessionId  = null;
+let _vidStatsPoll  = null;
+
+async function analyzeVideo() {
+  const file = document.getElementById('vidFile').files[0];
+  if (!file) return;
+
+  // Reset UI
+  document.getElementById('vidLoading').classList.add('show');
+  document.getElementById('vidLoadingText').textContent = 'Upload en cours…';
+  document.getElementById('btnAnalyzeVid').disabled = true;
+  document.getElementById('vidStreamCard').classList.add('hidden');
+  document.getElementById('vidResultsPanel').innerHTML =
+    '<p class="muted" style="font-size:.88rem;">Analyse frame par frame avec suivi des émotions.</p>';
+  document.getElementById('vidSamples').classList.add('hidden');
+  document.getElementById('vid-progress-text').textContent = 'En cours…';
+  document.getElementById('vid-frame-count').textContent = '0';
+  document.getElementById('vid-face-count').textContent  = '0';
+
+  // Clear previous poll
+  if (_vidStatsPoll) { clearInterval(_vidStatsPoll); _vidStatsPoll = null; }
+
+  try {
+    // ── Step 1: upload the file ──────────────────────────────────────
+    const fd = new FormData();
+    fd.append('file', file);
+    const upResp = await fetch('/video/upload', { method: 'POST', body: fd });
+    const upData = await upResp.json();
+
+    if (!upData.success) {
+      document.getElementById('vidLoading').classList.remove('show');
+      document.getElementById('btnAnalyzeVid').disabled = false;
+      showAlert('vidResultsPanel', upData.error || 'Erreur upload', 'err');
+      return;
+    }
+
+    _vidSessionId = upData.session_id;
+
+    // ── Step 2: open the MJPEG stream ───────────────────────────────
+    document.getElementById('vidLoadingText').textContent = 'Analyse en cours…';
+    document.getElementById('vidStreamCard').classList.remove('hidden');
+
+    const streamImg = document.getElementById('vid-stream');
+    const placeholder = document.getElementById('vid-stream-placeholder');
+
+    streamImg.style.display = 'none';
+    placeholder.style.display = 'flex';
+    placeholder.textContent = 'Connexion au flux…';
+
+    streamImg.onload = () => {
+      streamImg.style.display = 'block';
+      placeholder.style.display = 'none';
+    };
+    streamImg.src = `/video/stream/${_vidSessionId}?t=${Date.now()}`;
+
+    // ── Step 3: poll for live stats / final results ──────────────────
+    _vidStatsPoll = setInterval(async () => {
+      try {
+        const r = await fetch(`/video/results/${_vidSessionId}`);
+        const d = await r.json();
+        if (d.frame_count !== undefined) {
+          document.getElementById('vid-frame-count').textContent = d.frame_count;
+          document.getElementById('vid-face-count').textContent  = d.face_count;
+        }
+        if (d.done) {
+          clearInterval(_vidStatsPoll); _vidStatsPoll = null;
+          document.getElementById('vid-progress-text').textContent = '✓ Terminé';
+          document.getElementById('vidLoading').classList.remove('show');
+          document.getElementById('btnAnalyzeVid').disabled = false;
+          renderVideoResults(d);
+        }
+      } catch(e) { /* network hiccup — keep polling */ }
+    }, 600);
+
+  } catch(e) {
+    clearInterval(_vidStatsPoll); _vidStatsPoll = null;
+    document.getElementById('vidLoading').classList.remove('show');
+    document.getElementById('btnAnalyzeVid').disabled = false;
+    showAlert('vidResultsPanel', `Erreur: ${e.message}`, 'err');
+  }
+}
+
+function renderVideoResults(d) {
+  const dom = d.dominant_emotion || 'N/A';
+  const col = EMOTION_COLORS[dom] || '#999';
+  const dur = d.duration ?? '—';
+  const frm = d.total_frames ?? d.frames_analyzed ?? '—';
+  const det = d.total_detections ?? '—';
+  let html = `
+    <div class="grid-3" style="margin-bottom:16px;">
+      <div class="stat-box"><div class="stat-val">${dur}s</div><div class="stat-lbl">Durée</div></div>
+      <div class="stat-box"><div class="stat-val">${frm}</div><div class="stat-lbl">Frames analysées</div></div>
+      <div class="stat-box"><div class="stat-val">${det}</div><div class="stat-lbl">Détections totales</div></div>
+    </div>
+    <div class="face-card" style="border-left-color:${col};margin-bottom:12px;">
+      <div class="flex-between">
+        <div>
+          <div class="muted" style="font-size:.8rem;">Émotion dominante (toutes faces)</div>
+          <div class="face-emotion" style="color:${col};">${dom} ${EMOTION_EMOJIS[dom]||''}</div>
+        </div>
+      </div>
+    </div>
+    <div style="font-weight:600;font-size:.9rem;margin-bottom:10px;">Distribution globale</div>`;
+  for (const s of (d.emotion_stats || [])) {
+    const c = EMOTION_COLORS[s.emotion] || '#999';
+    html += `<div class="em-bar-row">
+      <div class="em-bar-row-label">
+        <span>${EMOTION_EMOJIS[s.emotion]||''} ${s.emotion}</span>
+        <span class="mono">${s.percentage}%</span>
+      </div>
+      <div class="em-bar-bg"><div class="em-bar-fill" style="width:${s.percentage}%;background:${c};"></div></div>
+    </div>`;
+  }
+
+  // --- Per-face breakdown (new) ---
+  const perFace = d.per_face || [];
+  if (perFace.length > 1) {
+    html += `<div style="font-weight:600;font-size:.9rem;margin:14px 0 10px;">
+      Par visage (${perFace.length} personne${perFace.length>1?'s':''} détectée${perFace.length>1?'s':''})</div>`;
+    for (const f of perFace) {
+      const fc = f.color || '#999';
+      html += `<div class="face-card" style="border-left-color:${fc};margin-bottom:10px;">
+        <div class="flex-between">
+          <div>
+            <div class="face-id">VISAGE #${f.face_id}</div>
+            <div class="face-emotion" style="color:${fc};">${f.dominant_emotion} ${f.dominant_emoji||''}</div>
+          </div>
+          <div class="muted" style="font-size:.8rem;text-align:right;">
+            ${f.frame_count} frames
+          </div>
+        </div>
+        <div style="margin-top:8px;">`;
+      const topEmotions = Object.entries(f.emotion_pcts||{})
+        .filter(([,p])=>p>0).sort((a,b)=>b[1]-a[1]).slice(0,3);
+      for (const [em, pct] of topEmotions) {
+        const ec = EMOTION_COLORS[em] || '#999';
+        html += `<div class="em-bar-row" style="margin-bottom:4px;">
+          <div class="em-bar-row-label" style="font-size:.78rem;">
+            <span>${EMOTION_EMOJIS[em]||''} ${em}</span>
+            <span class="mono">${pct}%</span>
+          </div>
+          <div class="em-bar-bg"><div class="em-bar-fill" style="width:${pct}%;background:${ec};"></div></div>
+        </div>`;
+      }
+      html += `</div></div>`;
+    }
+  }
+
+  document.getElementById('vidResultsPanel').innerHTML = html;
+  if (d.sample_frames?.length) renderVideoSamples(d.sample_frames);
+}
+
+function renderVideoSamples(frames) {
+  const wrap = document.getElementById('vidSamples');
+  wrap.classList.remove('hidden');
+  let html = '<div class="sample-grid">';
+  for (const f of frames) html += `<img src="data:image/jpeg;base64,${f}" loading="lazy">`;
+  html += '</div>';
+  document.getElementById('vidSamplesGrid').innerHTML = html;
+}
+
+function clearVideo() {
+  if (_vidStatsPoll) { clearInterval(_vidStatsPoll); _vidStatsPoll = null; }
+  _vidSessionId = null;
+  document.getElementById('vidFile').value = '';
+  document.getElementById('btnAnalyzeVid').disabled = true;
+  document.getElementById('vidResultsPanel').innerHTML =
+    '<p class="muted" style="font-size:.88rem;">Analyse frame par frame avec suivi des émotions.</p>';
+  document.getElementById('vidSamples').classList.add('hidden');
+  document.getElementById('vidStreamCard').classList.add('hidden');
+  const streamImg = document.getElementById('vid-stream');
+  streamImg.src = '';
+  streamImg.style.display = 'none';
+}
+
+async function startWebcam() {
+  try {
+    // ── Coupe d'abord l'ancienne connexion MJPEG ──────────────────────
+    // Obligatoire : sans ça, le navigateur réutilise le flux précédent
+    // et le vieux frame reste figé même si le serveur redémarre.
+    const feedImg = document.getElementById('webcam-feed');
+    feedImg.src = '';
+    feedImg.classList.add('hidden');
+
+    const r = await fetch('/webcam/start', { method:'POST' });
+    const d = await r.json();
+    if (d.status === 'started' || d.status === 'already_running') {
+
+      // ── Cache-buster : URL unique à chaque démarrage ─────────────────
+      // Sans ?t=..., le navigateur peut afficher le frame mis en cache
+      // de la session précédente au lieu du flux frais.
+      feedImg.src = '/webcam/feed?t=' + Date.now();
+      feedImg.classList.remove('hidden');
+
+      document.getElementById('webcam-placeholder').classList.add('hidden');
+      document.getElementById('btnWebcamStart').disabled = true;
+      document.getElementById('btnWebcamStop').disabled  = false;
+      webcamInterval = setInterval(updateWebcamStats, 1500);
+    }
+  } catch(e) { alert('Impossible de démarrer la webcam: ' + e.message); }
+}
+
+async function stopWebcam() {
+  clearInterval(webcamInterval);
+  webcamInterval = null;
+
+  // ── 1. Coupe la connexion MJPEG côté navigateur ───────────────────────
+  // src='' seul ne suffit pas toujours ; on remplace par un pixel
+  // transparent pour forcer le navigateur à abandonner le flux actif.
+  const feedImg = document.getElementById('webcam-feed');
+  feedImg.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAI=';
+  feedImg.classList.add('hidden');
+
+  // ── 2. Arrête le serveur (libère VideoCapture + envoie frame noir) ─────
+  await fetch('/webcam/stop', { method:'POST' });
+
+  document.getElementById('webcam-placeholder').classList.remove('hidden');
+  document.getElementById('btnWebcamStart').disabled = false;
+  document.getElementById('btnWebcamStop').disabled  = true;
+  document.getElementById('webcamStats').innerHTML =
+    '<p class="muted" style="font-size:.88rem;">Démarrez la webcam pour voir les statistiques.</p>';
+  document.getElementById('webcamFaces').innerHTML =
+    '<p class="muted" style="font-size:.88rem;">—</p>';
+}
+
+async function clearWebcam() {
+  clearInterval(webcamInterval);
+  webcamInterval = null;
+
+  // ── 1. Coupe la connexion MJPEG côté navigateur ───────────────────────
+  const feedImg = document.getElementById('webcam-feed');
+  feedImg.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAI=';
+  feedImg.classList.add('hidden');
+
+  // ── 2. Reset complet côté serveur (stop + reset pipeline) ────────────
+  try { await fetch('/webcam/clear', { method: 'POST' }); } catch(e) {}
+
+  // ── 3. Remet l'interface dans son état initial ────────────────────────
+  const ph = document.getElementById('webcam-placeholder');
+  ph.classList.remove('hidden');
+  ph.innerHTML = '<span class="muted">Webcam inactive</span>';
+  document.getElementById('btnWebcamStart').disabled = false;
+  document.getElementById('btnWebcamStop').disabled  = true;
+  document.getElementById('webcamStats').innerHTML =
+    '<p class="muted" style="font-size:.88rem;">Démarrez la webcam pour voir les statistiques en temps réel.</p>';
+  document.getElementById('webcamFaces').innerHTML =
+    '<p class="muted" style="font-size:.88rem;">—</p>';
+}
+
+async function updateWebcamStats() {
+  try {
+    const r = await fetch('/webcam/stats');
+    const d = await r.json();
+    if (!d.active) return;
+    const pcts  = d.emotion_pcts || {};
+    const fps   = d.fps || 0;
+    let html = `<div style="margin-bottom:10px;display:flex;align-items:center;gap:12px;">
+      <span style="font-weight:600;color:var(--accent2);font-size:1.1rem;">🎯 ${d.smoothed_emotion}</span>
+      <span class="muted" style="font-size:.8rem;">émotion stable</span>
+      <span style="margin-left:auto;background:#1a1a2e;border:1px solid #333;border-radius:4px;padding:2px 8px;font-size:.8rem;font-family:monospace;color:#0f0;">● LIVE&nbsp;&nbsp;${fps.toFixed(0)} fps</span>
+    </div>
+    <div style="margin-bottom:10px;">
+      <span class="muted" style="font-size:.8rem;">Score engagement: </span>
+      <span style="font-weight:600;">${d.engagement_score > 0 ? '+' : ''}${(d.engagement_score*100).toFixed(0)}%</span>
+    </div>`;
+    Object.entries(pcts).sort((a,b)=>b[1]-a[1]).forEach(([em,pct]) => {
+      const c = EMOTION_COLORS[em] || '#999';
+      html += `<div class="em-bar-row">
+        <div class="em-bar-row-label"><span>${EMOTION_EMOJIS[em]||''} ${em}</span><span class="mono">${pct}%</span></div>
+        <div class="em-bar-bg"><div class="em-bar-fill" style="width:${pct}%;background:${c};"></div></div>
+      </div>`;
+    });
+    document.getElementById('webcamStats').innerHTML = html;
+    // Per-face live results
+    const perFaceLive = d.per_face || [];
+    let facesHtml = `<div style="font-size:1.8rem;font-weight:700;color:var(--accent);">${d.face_count}</div>
+       <div class="muted" style="font-size:.82rem;margin-bottom:10px;">visage${d.face_count>1?'s':''} détecté${d.face_count>1?'s':''}</div>`;
+    for (const f of perFaceLive) {
+      const fc = EMOTION_COLORS[f.emotion] || '#999';
+      // Tri top-3 probabilités (comme main.py)
+      const top3 = Object.entries(f.all_probs||{})
+        .sort((a,b)=>b[1]-a[1]).slice(0,3);
+      let probsHtml = '';
+      for (const [em, pct] of top3) {
+        const ec = EMOTION_COLORS[em] || '#999';
+        probsHtml += `<div class="em-bar-row" style="margin:2px 0;">
+          <div class="em-bar-row-label" style="font-size:.75rem;"><span>${EMOTION_EMOJIS[em]||''} ${em}</span><span class="mono">${pct}%</span></div>
+          <div class="em-bar-bg" style="height:6px;"><div class="em-bar-fill" style="width:${pct}%;background:${ec};height:6px;"></div></div>
+        </div>`;
+      }
+      facesHtml += `<div class="face-card" style="border-left-color:${fc};margin-bottom:8px;padding:8px 10px;">
+        <div class="face-id">FACE #${f.face_id}</div>
+        <div class="face-emotion" style="color:${fc};font-size:1rem;">${f.emotion} ${f.emoji||''} <span style="font-size:.8rem;color:var(--text-muted);">${f.confidence.toFixed(0)}%</span></div>
+        ${probsHtml}
+      </div>`;
+    }
+    document.getElementById('webcamFaces').innerHTML = facesHtml;
+  } catch(e) {}
+}
+
+/* ════════════════════════════════════════════════════
+   DASHBOARD
+   ════════════════════════════════════════════════ */
+// dashboard removed
+/* ════════════════════════════════════════════════════
+   UTILS
+   ════════════════════════════════════════════════ */
+function showAlert(containerId, msg, type='warn') {
+  const icons = {warn:'⚠️', ok:'✅', err:'❌'};
+  document.getElementById(containerId).innerHTML =
+    `<div class="alert alert-${type}">${icons[type]} ${msg}</div>`;
+}
+
+/* ── INIT ────────────────────────────────────────── */
+checkStatus();
+setInterval(checkStatus, 10000);
+</script>
+</body>
+</html>
