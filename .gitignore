@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+venv/
+.venv/
+.vscode/
+
+# Large files — download separately (see README)
+dataset/fer2013/*.csv
+models/emotion_model_backup.pth
